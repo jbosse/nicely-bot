@@ -8,6 +8,5 @@ defmodule NicelyBot.Repo.Migrations.CreateDiscordEventTypes do
 
       timestamps()
     end
-
   end
 end

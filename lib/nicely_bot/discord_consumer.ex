@@ -8,8 +8,6 @@ defmodule NicelyBot.DiscordConsumer do
 
   def start_link(args) do
     IO.puts("booting discord bot...")
-    token = Application.fetch_env!(:nicely_bot, :crux_gateway_token)
-    Rest.start_link(token: token, retry_limit: 3)
     GenStage.start_link(__MODULE__, args)
   end
 

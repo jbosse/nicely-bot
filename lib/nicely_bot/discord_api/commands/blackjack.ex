@@ -433,10 +433,11 @@ defmodule DiscordApi.Commands.Blackjack do
   end
 
   defp update_message(token, embeds) do
-    new_url =
-      "https://discord.com/api/v8/webhooks/#{Application.fetch_env!(:nicely_bot, :discord_app_id)}/#{token}/messages/@original"
+    application_id = Application.fetch_env!(:nicely_bot, :discord_app_id)
 
-    HTTPoison.patch!(new_url, Jason.encode!(embeds), DiscordApi.headers()) |> Logger.info()
+    Rest.modify_original_interaction_response(application_id, token, embeds)
+    |> inspect()
+    |> Logger.info()
   end
 
   defp scores(hand) do

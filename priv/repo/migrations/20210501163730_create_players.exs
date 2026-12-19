@@ -8,6 +8,5 @@ defmodule NicelyBot.Repo.Migrations.CreatePlayers do
       add :bankroll, :integer
       timestamps()
     end
-
   end
 end

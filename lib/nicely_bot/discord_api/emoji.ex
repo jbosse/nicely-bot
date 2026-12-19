@@ -1,9 +1,7 @@
 defmodule DiscordApi.Emoji do
-  alias Crux.Structs.Emoji
-
-  def from_atom(:hit), do: %Emoji{id: 839_134_713_418_743_828, name: "hit"}
-  def from_atom(:stay), do: %Emoji{id: 839_154_320_044_851_261, name: "stay"}
-  def from_atom(:double), do: %Emoji{id: 839_154_333_302_915_073, name: "double"}
+  def from_atom(:hit), do: %{id: 839_134_713_418_743_828, name: "hit"}
+  def from_atom(:stay), do: %{id: 839_154_320_044_851_261, name: "stay"}
+  def from_atom(:double), do: %{id: 839_154_333_302_915_073, name: "double"}
 
   def text_from_card("back"), do: "<:card_back:846410019620257853>"
   def text_from_card("As"), do: "<:card_as:846410095347630131>"
