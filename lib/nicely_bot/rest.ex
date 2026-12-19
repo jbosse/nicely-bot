@@ -9,7 +9,7 @@ defmodule NicelyBot.Discord.Rest do
 
   require Logger
 
-  @default_base_url "https://discord.com/api/v8"
+  @default_base_url "https://discord.com/api/v10"
   @max_retries 3
   @max_retry_wait_ms 10_000
 

@@ -10,8 +10,8 @@ defmodule NicelyBot.Discord.GatewayTest do
     @behaviour WebSock
 
     @impl WebSock
-    def init({test_pid, query}) do
-      send(test_pid, {:connected, self(), query})
+    def init({test_pid, path, query}) do
+      send(test_pid, {:connected, self(), path, query})
       {:ok, test_pid}
     end
 
@@ -38,7 +38,12 @@ defmodule NicelyBot.Discord.GatewayTest do
 
     # Upgrade every request to a websocket handled by FakeGateway.
     def call(conn, test_pid) do
-      WebSockAdapter.upgrade(conn, FakeGateway, {test_pid, conn.query_string}, [])
+      WebSockAdapter.upgrade(
+        conn,
+        FakeGateway,
+        {test_pid, conn.request_path, conn.query_string},
+        []
+      )
     end
   end
 
@@ -71,10 +76,19 @@ defmodule NicelyBot.Discord.GatewayTest do
   # Connects, identifies and becomes ready with session "abc" at sequence 1.
   defp ready_gateway(url, interval \\ 60_000) do
     start_gateway(url)
-    assert_receive {:connected, socket, _query}
+    become_ready(url, interval)
+  end
+
+  defp become_ready(url, interval) do
+    assert_receive {:connected, socket, _path, _query}
     hello(socket, interval)
     assert_receive {:command, %{"op" => 2}}
-    dispatch(socket, :READY, 1, %{"session_id" => "abc"})
+
+    dispatch(socket, :READY, 1, %{
+      "session_id" => "abc",
+      "resume_gateway_url" => url <> "/resume"
+    })
+
     assert_receive {:"$gen_cast", {:discord_event, :READY, _, 0}}
     socket
   end
@@ -82,8 +96,8 @@ defmodule NicelyBot.Discord.GatewayTest do
   test "connects with the gateway version and ETF encoding, then identifies", %{url: url} do
     start_gateway(url)
 
-    assert_receive {:connected, socket, query}
-    assert URI.decode_query(query) == %{"v" => "6", "encoding" => "etf"}
+    assert_receive {:connected, socket, "/", query}
+    assert URI.decode_query(query) == %{"v" => "10", "encoding" => "etf"}
 
     hello(socket)
 
@@ -91,6 +105,10 @@ defmodule NicelyBot.Discord.GatewayTest do
     assert identify["token"] == "secret"
     assert identify["shard"] == [0, 1]
     assert identify["compress"] == false
+    assert identify["properties"]["browser"] == "NicelyBot"
+
+    # guilds, guild messages, guild message reactions, direct messages, message content
+    assert identify["intents"] == 1 + 512 + 1024 + 4096 + 32_768
   end
 
   test "forwards dispatched events to the consumer with atom keys", %{url: url} do
@@ -136,7 +154,9 @@ defmodule NicelyBot.Discord.GatewayTest do
         assert_receive {:command, %{"op" => 1}}
 
         # No ack is sent, so the next heartbeat tick drops the connection.
-        assert_receive {:connected, socket, _query}, 1_000
+        # The session is resumed on the url Discord gave with READY.
+        assert_receive {:connected, socket, "/resume/", query}, 1_000
+        assert URI.decode_query(query) == %{"v" => "10", "encoding" => "etf"}
         hello(socket)
 
         assert_receive {:command, %{"op" => 6, "d" => resume}}
@@ -151,7 +171,7 @@ defmodule NicelyBot.Discord.GatewayTest do
       socket = ready_gateway(url)
       send(socket, {:push, %{"op" => 7}})
 
-      assert_receive {:connected, socket, _query}, 1_000
+      assert_receive {:connected, socket, _path, _query}, 1_000
       hello(socket)
       assert_receive {:command, %{"op" => 6, "d" => %{"session_id" => "abc"}}}
     end)
@@ -180,9 +200,38 @@ defmodule NicelyBot.Discord.GatewayTest do
       socket = ready_gateway(url)
       send(socket, {:close, 4009})
 
-      assert_receive {:connected, socket, _query}, 1_000
+      assert_receive {:connected, socket, "/", _query}, 1_000
       hello(socket)
       assert_receive {:command, %{"op" => 2}}
+    end)
+  end
+
+  test "carries on without privileged intents when Discord disallows them", %{url: url} do
+    log =
+      capture_log(fn ->
+        start_gateway(url)
+        assert_receive {:connected, socket, _path, _query}
+        hello(socket)
+        assert_receive {:command, %{"op" => 2}}
+        send(socket, {:close, 4014})
+
+        assert_receive {:connected, socket, "/", _query}, 1_000
+        hello(socket)
+        assert_receive {:command, %{"op" => 2, "d" => %{"intents" => intents}}}
+        assert intents == 1 + 512 + 1024 + 4096
+      end)
+
+    assert log =~ "developer portal"
+  end
+
+  test "treats disallowed intents as fatal when none of them are privileged", %{url: url} do
+    capture_log(fn ->
+      start_gateway(url, intents: [:guilds], fatal_backoff: 300)
+      assert_receive {:connected, socket, _path, _query}
+      send(socket, {:close, 4014})
+
+      refute_receive {:connected, _socket, _path, _query}, 200
+      assert_receive {:connected, _socket, _path, _query}, 1_000
     end)
   end
 
@@ -190,11 +239,11 @@ defmodule NicelyBot.Discord.GatewayTest do
     log =
       capture_log(fn ->
         start_gateway(url, fatal_backoff: 300)
-        assert_receive {:connected, socket, _query}
+        assert_receive {:connected, socket, _path, _query}
         send(socket, {:close, 4004})
 
-        refute_receive {:connected, _socket, _query}, 200
-        assert_receive {:connected, _socket, _query}, 1_000
+        refute_receive {:connected, _socket, _path, _query}, 200
+        assert_receive {:connected, _socket, _path, _query}, 1_000
       end)
 
     assert log =~ "4004"

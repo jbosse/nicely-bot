@@ -2,8 +2,9 @@ defmodule NicelyBot.Discord.Gateway do
   @moduledoc """
   Discord gateway (websocket) client.
 
-  Keeps a single shard connected: identifies, heartbeats, resumes after a
-  dropped connection and forwards every dispatched event to the consumer as
+  Speaks gateway v10 with ETF encoding. Keeps a single shard connected:
+  identifies, heartbeats, resumes after a dropped connection and forwards
+  every dispatched event to the consumer as
 
       GenServer.cast(consumer, {:discord_event, type, data, shard_id})
 
@@ -16,13 +17,23 @@ defmodule NicelyBot.Discord.Gateway do
     * `:url` - the gateway url, e.g. `wss://gateway.discord.gg` (required)
     * `:consumer` - pid or registered name that receives events (required)
     * `:name` - name to register the connection process under
+    * `:intents` - list of intent names, defaults to `default_intents/0`
+
+  ## Intents
+
+  The bot asks for guild and direct messages, guild message reactions and the
+  privileged message content intent (needed for the `-p` gif lookup). The
+  message content intent has to be enabled for the application in the Discord
+  developer portal. When it is not, Discord closes the connection with code
+  4014; the client then logs an error and carries on without that intent, so
+  slash commands keep working.
   """
 
   use WebSockex
 
   require Logger
 
-  @gateway_version 6
+  @gateway_version 10
   @shard [0, 1]
   @hello_timeout 20_000
   @max_backoff 30_000
@@ -30,20 +41,41 @@ defmodule NicelyBot.Discord.Gateway do
   # Close codes after which Discord will never accept this connection again
   # (bad token, invalid shard/version/intents) until the configuration changes.
   # Retrying quickly would burn through the identify limit, so wait a long time.
-  @fatal_close_codes [4004, 4010, 4011, 4012, 4013, 4014]
+  @fatal_close_codes [4004, 4010, 4011, 4012, 4013]
 
   # Close codes that invalidate the session, so the next connection must
   # identify instead of resume.
   @new_session_close_codes [4007, 4009]
 
+  @disallowed_intents_close_code 4014
+
+  @intent_bits %{
+    guilds: 0,
+    guild_messages: 9,
+    guild_message_reactions: 10,
+    direct_messages: 12,
+    message_content: 15
+  }
+  @privileged_intents [:message_content]
+  @default_intents [
+    :guilds,
+    :guild_messages,
+    :guild_message_reactions,
+    :direct_messages,
+    :message_content
+  ]
+
   defstruct [
     :token,
     :consumer,
+    :url,
     :seq,
     :session_id,
+    :resume_url,
     :heartbeat_interval,
     :heartbeat_timer,
     :hello_timer,
+    intents: @default_intents,
     ack_pending: false,
     failures: 0,
     backoff: 1_000,
@@ -55,14 +87,25 @@ defmodule NicelyBot.Discord.Gateway do
     %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}, restart: :permanent}
   end
 
+  @doc "The intents requested when none are configured."
+  def default_intents, do: @default_intents
+
   def start_link(opts) do
     state =
       struct!(
         __MODULE__,
-        Keyword.take(opts, [:token, :consumer, :backoff, :fatal_backoff, :invalid_session_delay])
+        Keyword.take(opts, [
+          :token,
+          :consumer,
+          :url,
+          :intents,
+          :backoff,
+          :fatal_backoff,
+          :invalid_session_delay
+        ])
       )
 
-    url = "#{Keyword.fetch!(opts, :url)}/?v=#{@gateway_version}&encoding=etf"
+    url = connect_url(Keyword.fetch!(opts, :url))
 
     # Connect in the background and keep retrying, so the rest of the
     # application starts even when Discord is unreachable.
@@ -117,15 +160,27 @@ defmodule NicelyBot.Discord.Gateway do
   end
 
   @impl true
-  def handle_disconnect(%{reason: {:remote, code, message}}, state)
-      when code in @fatal_close_codes do
-    Logger.error(
-      "Discord gateway rejected the connection: #{code} #{inspect(message)}. " <>
-        "Check the bot token and gateway settings. Retrying in #{state.fatal_backoff}ms"
-    )
+  def handle_disconnect(%{reason: {:remote, @disallowed_intents_close_code, _}} = status, state) do
+    case state.intents -- @privileged_intents do
+      intents when intents != state.intents ->
+        Logger.error(
+          "Discord gateway refused the privileged intents " <>
+            "#{inspect(state.intents -- intents)}. Enable them for the application in the " <>
+            "Discord developer portal. Continuing without them"
+        )
 
-    Process.sleep(state.fatal_backoff)
-    {:reconnect, %{cancel_timers(state) | session_id: nil, seq: nil}}
+        state = %{state | intents: intents}
+        Process.sleep(state.backoff)
+        reconnect(%{cancel_timers(state) | session_id: nil, seq: nil})
+
+      _ ->
+        fatal_disconnect(status, state)
+    end
+  end
+
+  def handle_disconnect(%{reason: {:remote, code, _}} = status, state)
+      when code in @fatal_close_codes do
+    fatal_disconnect(status, state)
   end
 
   def handle_disconnect(%{reason: reason} = status, state) do
@@ -138,7 +193,32 @@ defmodule NicelyBot.Discord.Gateway do
     Logger.warning("Discord gateway disconnected: #{inspect(reason)}. Reconnecting in #{wait}ms")
     Process.sleep(wait)
 
-    {:reconnect, state}
+    reconnect(state)
+  end
+
+  defp fatal_disconnect(%{reason: {:remote, code, message}}, state) do
+    Logger.error(
+      "Discord gateway rejected the connection: #{code} #{inspect(message)}. " <>
+        "Check the bot token and gateway settings. Retrying in #{state.fatal_backoff}ms"
+    )
+
+    Process.sleep(state.fatal_backoff)
+    reconnect(%{cancel_timers(state) | session_id: nil, seq: nil})
+  end
+
+  # A session is resumed on the url Discord handed out with READY; a new
+  # session always starts on the configured gateway url.
+  defp reconnect(%{session_id: session_id, resume_url: resume_url} = state)
+       when is_binary(session_id) and is_binary(resume_url) do
+    {:reconnect, WebSockex.Conn.new(connect_url(resume_url)), state}
+  end
+
+  defp reconnect(state) do
+    {:reconnect, WebSockex.Conn.new(connect_url(state.url)), %{state | resume_url: nil}}
+  end
+
+  defp connect_url(url) do
+    "#{String.trim_trailing(url, "/")}/?v=#{@gateway_version}&encoding=etf"
   end
 
   ## Packets
@@ -147,9 +227,10 @@ defmodule NicelyBot.Discord.Gateway do
   defp handle_packet(%{op: 0, t: type, d: data}, state) do
     state =
       case {type, data} do
-        {:READY, %{session_id: session_id}} ->
+        {:READY, %{session_id: session_id} = ready} ->
           Logger.info("Discord gateway ready")
-          %{state | session_id: session_id, failures: 0}
+          resume_url = Map.get(ready, :resume_gateway_url)
+          %{state | session_id: session_id, resume_url: resume_url, failures: 0}
 
         {:RESUMED, _} ->
           Logger.info("Discord gateway resumed")
@@ -217,16 +298,16 @@ defmodule NicelyBot.Discord.Gateway do
 
     command(2, %{
       "token" => state.token,
+      "intents" => intents_bitfield(state.intents),
       "properties" => %{
-        "$os" => "#{os_family} #{os_name}",
-        "$browser" => "NicelyBot",
-        "$device" => "NicelyBot"
+        "os" => "#{os_family} #{os_name}",
+        "browser" => "NicelyBot",
+        "device" => "NicelyBot"
       },
       "compress" => false,
       "large_threshold" => 250,
-      "guild_subscriptions" => true,
       "shard" => @shard,
-      "presence" => %{"game" => nil, "status" => "online", "since" => 0, "afk" => false}
+      "presence" => %{"activities" => [], "status" => "online", "since" => nil, "afk" => false}
     })
   end
 
@@ -237,6 +318,12 @@ defmodule NicelyBot.Discord.Gateway do
   defp command(op, data), do: {:binary, :erlang.term_to_binary(%{"op" => op, "d" => data})}
 
   ## Helpers
+
+  defp intents_bitfield(intents) do
+    Enum.reduce(intents, 0, fn intent, acc ->
+      Bitwise.bor(acc, Bitwise.bsl(1, Map.fetch!(@intent_bits, intent)))
+    end)
+  end
 
   defp cancel_timers(state) do
     for timer <- [state.heartbeat_timer, state.hello_timer], is_reference(timer) do

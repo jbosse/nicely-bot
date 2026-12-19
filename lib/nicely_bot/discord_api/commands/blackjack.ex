@@ -105,15 +105,17 @@ defmodule DiscordApi.Commands.Blackjack do
         Logger.debug("no game")
         interaction |> ignore_action()
 
-      game when game.message_id == interaction.message.id ->
-        Logger.debug("this is their game")
-        action(interaction, action_name)
-
       game ->
-        Logger.debug("they have a different game")
-        IO.inspect(game)
-        interaction |> ignore_action()
-        nil
+        # Ids may arrive as integers or strings depending on where they come from.
+        if to_string(game.message_id) == to_string(interaction.message.id) do
+          Logger.debug("this is their game")
+          action(interaction, action_name)
+        else
+          Logger.debug("they have a different game")
+          IO.inspect(game)
+          interaction |> ignore_action()
+          nil
+        end
     end
   end
 
