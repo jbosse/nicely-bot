@@ -2,6 +2,7 @@ import Config
 
 config :nicely_bot,
   env: :test,
+  version: "test",
   ecto_repos: [NicelyBot.Repo],
   crux_gateway_token: "testtoken",
   crux_gateway_url: "nourl",

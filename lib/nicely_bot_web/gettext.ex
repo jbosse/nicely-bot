@@ -5,7 +5,7 @@ defmodule NicelyBotWeb.Gettext do
   By using [Gettext](https://hexdocs.pm/gettext),
   your module gains a set of macros for translations, for example:
 
-      import NicelyBotWeb.Gettext
+      use Gettext, backend: NicelyBotWeb.Gettext
 
       # Simple translation
       gettext("Here is the string to translate")
@@ -20,5 +20,5 @@ defmodule NicelyBotWeb.Gettext do
 
   See the [Gettext Docs](https://hexdocs.pm/gettext) for detailed usage.
   """
-  use Gettext, otp_app: :nicely_bot
+  use Gettext.Backend, otp_app: :nicely_bot
 end

@@ -1,12 +1,4 @@
 defmodule DiscordApi do
-
-  def headers() do
-    [
-      {"Authorization", "Bot #{Application.fetch_env!(:nicely_bot, :crux_gateway_token)}"},
-      {"Content-Type", "application/json"}
-    ]
-  end
-
   def setup_commands() do
     DiscordApi.Commands.index()
     |> DiscordApi.Commands.Flip.setup()
@@ -17,31 +9,28 @@ end
 
 defmodule DiscordApi.Commands do
   require Logger
-  def url() do
-    "https://discord.com/api/v8/applications/#{Application.fetch_env!(:nicely_bot, :discord_app_id)}/commands"
+
+  alias NicelyBot.Discord.Rest
+
+  def path() do
+    "/applications/#{Application.fetch_env!(:nicely_bot, :discord_app_id)}/commands"
   end
 
   def index() do
-    %HTTPoison.Response{status_code: 200, body: body} =
-      HTTPoison.get!(url(), DiscordApi.headers())
-
-    {:ok, json} = Jason.decode(body)
-    json
+    {:ok, commands} = Rest.request(:get, path())
+    commands
   end
 
   def create(command) do
-    {:ok, json} = command |> Jason.encode()
-    HTTPoison.post!(url(), json, DiscordApi.headers())
+    Rest.request(:post, path(), command)
   end
 
   def update(id, command) do
-    {:ok, json} = command |> Jason.encode()
-    HTTPoison.patch!("#{url()}/#{id}", json, DiscordApi.headers()) |> Logger.debug()
+    Rest.request(:patch, "#{path()}/#{id}", command) |> inspect() |> Logger.debug()
   end
 
   def delete(command) do
-    {:ok, json} = command |> Jason.encode()
-    HTTPoison.patch!(url(), json, DiscordApi.headers())
+    Rest.request(:patch, path(), command)
   end
 
   def find_command(commands, name) do

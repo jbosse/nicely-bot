@@ -20,6 +20,19 @@ if System.get_env("PHX_SERVER") do
   config :nicely_bot, NicelyBotWeb.Endpoint, server: true
 end
 
+# Discord/Tenor settings are read at runtime (not compile time) so a release
+# built in Docker picks them up from the container environment.
+# config/test.exs sets fixed values, so leave those alone in test.
+if config_env() != :test do
+  config :nicely_bot,
+    version: System.get_env("VERSION") || "#{config_env()}",
+    crux_gateway_token: System.get_env("CRUX_GATEWAY_TOKEN") || "crux_gateway_token",
+    crux_gateway_url: System.get_env("CRUX_GATEWAY_URL") || "crux_gateway_url",
+    discord_app_id: System.get_env("DISCORD_APP_ID") || "discord_app_id",
+    dicsord_invite_url: System.get_env("DISCORD_INVITE_URL") || "discord_invite_url",
+    tenor_api_key: System.get_env("TENOR_API_KEY") || "tenor_api_key"
+end
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

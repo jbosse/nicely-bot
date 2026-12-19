@@ -14,7 +14,8 @@ defmodule NicelyBot.Games.Blackjack.Supervisor do
   def start_game(player, bet, application_id, interaction_id, channel_id, token) do
     child_spec = %{
       id: Server,
-      start: {Server, :start_link, [player, bet, application_id, interaction_id, channel_id, token]},
+      start:
+        {Server, :start_link, [player, bet, application_id, interaction_id, channel_id, token]},
       restart: :transient
     }
 

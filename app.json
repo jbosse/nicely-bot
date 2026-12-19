@@ -1,8 +1,7 @@
 {
   "scripts": {
-    "predeploy": "mix ecto.migrate && mix run priv/repo/seeds.exs",
     "dokku": {
-      "predeploy": "mix ecto.migrate"
+      "predeploy": "/app/bin/migrate"
     }
   }
 }

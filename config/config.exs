@@ -9,13 +9,7 @@ import Config
 
 config :nicely_bot,
   ecto_repos: [NicelyBot.Repo],
-  generators: [timestamp_type: :utc_datetime],
-  version: System.get_env("VERSION") || "#{Mix.env()}",
-  crux_gateway_token: System.get_env("CRUX_GATEWAY_TOKEN") || "crux_gateway_token",
-  crux_gateway_url: System.get_env("CRUX_GATEWAY_URL") || "crux_gateway_url",
-  discord_app_id: System.get_env("DISCORD_APP_ID") || "discord_app_id",
-  dicsord_invite_url: System.get_env("DISCORD_INVITE_URL") || "discord_invite_url",
-  tenor_api_key: System.get_env("TENOR_API_KEY") || "tenor_api_key"
+  generators: [timestamp_type: :utc_datetime]
 
 # Configures the endpoint
 config :nicely_bot, NicelyBotWeb.Endpoint,
@@ -39,7 +33,7 @@ config :nicely_bot, NicelyBot.Mailer, adapter: Swoosh.Adapters.Local
 
 # Configure esbuild (the version is required)
 config :esbuild,
-  version: "0.17.11",
+  version: "0.25.4",
   nicely_bot: [
     args:
       ~w(js/app.js --bundle --target=es2017 --outdir=../priv/static/assets --external:/fonts/* --external:/images/*),
@@ -49,7 +43,7 @@ config :esbuild,
 
 # Configure tailwind (the version is required)
 config :tailwind,
-  version: "3.4.0",
+  version: "3.4.17",
   nicely_bot: [
     args: ~w(
       --config=tailwind.config.js
