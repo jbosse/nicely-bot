@@ -22,26 +22,19 @@ defmodule NicelyBot.Application do
       NicelyBotWeb.Endpoint
     ]
 
-    crux_gateway = {
-      Crux.Gateway,
-      {
-        %{
-          token: Application.fetch_env!(:nicely_bot, :crux_gateway_token),
-          url: Application.fetch_env!(:nicely_bot, :crux_gateway_url),
-          shard_count: 1
-        },
-        name: NicelyBot.Gateway
-      }
-    }
+    gateway =
+      {NicelyBot.Discord.Gateway,
+       token: Application.fetch_env!(:nicely_bot, :crux_gateway_token),
+       url: Application.fetch_env!(:nicely_bot, :crux_gateway_url),
+       consumer: NicelyBot.DiscordConsumer,
+       name: NicelyBot.Discord.Gateway}
 
     children =
       case Application.get_env(:nicely_bot, :env) do
         :test -> children
-        _ -> children ++ [crux_gateway, NicelyBot.DiscordConsumer]
+        _ -> children ++ [NicelyBot.DiscordConsumer, gateway]
       end
 
-    # See https://hexdocs.pm/elixir/Supervisor.html
-    # for other strategies and supported options
     opts = [strategy: :one_for_one, name: NicelyBot.Supervisor]
     Supervisor.start_link(children, opts)
   end

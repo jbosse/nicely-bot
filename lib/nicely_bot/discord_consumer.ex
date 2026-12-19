@@ -1,5 +1,9 @@
 defmodule NicelyBot.DiscordConsumer do
-  use GenStage
+  @moduledoc """
+  Handles the events `NicelyBot.Discord.Gateway` receives from Discord, one at a time.
+  """
+
+  use GenServer
 
   require Logger
 
@@ -8,28 +12,27 @@ defmodule NicelyBot.DiscordConsumer do
 
   def start_link(args) do
     IO.puts("booting discord bot...")
-    GenStage.start_link(__MODULE__, args)
+    GenServer.start_link(__MODULE__, args, name: __MODULE__)
   end
 
+  @impl true
   def init(args) do
-    pids = Crux.Gateway.Connection.Producer.producers(NicelyBot.Gateway) |> Map.values()
     DiscordApi.setup_commands()
-    {:consumer, args, subscribe_to: pids}
+    {:ok, args}
   end
 
-  def handle_events(events, _from, state) do
-    for {type, data, shard_id} <- events do
-      name = type |> Atom.to_string()
+  @impl true
+  def handle_cast({:discord_event, type, data, shard_id}, state) do
+    name = type |> Atom.to_string()
 
-      case NicelyBot.DiscordEvents.get_type_by_name(name) do
-        nil -> NicelyBot.DiscordEvents.create_type(%{name: name, data: data})
-        _ -> nil
-      end
-
-      handle_event(type, data, shard_id)
+    case NicelyBot.DiscordEvents.get_type_by_name(name) do
+      nil -> NicelyBot.DiscordEvents.create_type(%{name: name, data: data})
+      _ -> nil
     end
 
-    {:noreply, [], state}
+    handle_event(type, data, shard_id)
+
+    {:noreply, state}
   end
 
   def handle_event(

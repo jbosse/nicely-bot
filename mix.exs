@@ -59,7 +59,7 @@ defmodule NicelyBot.MixProject do
       {:jason, "~> 1.4"},
       {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.16"},
-      {:crux_gateway, "~> 0.2.3"},
+      {:websockex, "~> 0.5.2"},
       {:mix_test_watch, "~> 1.4", only: :dev, runtime: false}
     ]
   end
