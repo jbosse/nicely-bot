@@ -17,7 +17,7 @@ defmodule NicelyBotWeb.CoreComponents do
   use Phoenix.Component
 
   alias Phoenix.LiveView.JS
-  import NicelyBotWeb.Gettext
+  use Gettext, backend: NicelyBotWeb.Gettext
 
   @doc """
   Renders a modal.

@@ -23,3 +23,12 @@ To start your Phoenix server:
 Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
+
+## Deploying (Dokku, Dockerfile)
+
+The app is built as a Mix release from the `Dockerfile` (multi-arch, runs on `linux/arm64`).
+Dokku runs `/app/bin/migrate` before each deploy (see `app.json`) and starts `/app/bin/server`.
+
+Required config (`dokku config:set`): `DATABASE_URL`, `SECRET_KEY_BASE`, `PHX_HOST`,
+`CRUX_GATEWAY_TOKEN`, `CRUX_GATEWAY_URL`, `DISCORD_APP_ID`, `DISCORD_INVITE_URL`, `TENOR_API_KEY`.
+`PORT` is set by Dokku. All of these are read at runtime in `config/runtime.exs`.

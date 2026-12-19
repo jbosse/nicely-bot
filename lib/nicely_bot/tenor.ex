@@ -3,7 +3,7 @@ defmodule NicelyBot.Tenor do
     search_term
     |> URI.encode()
     |> query_url()
-    |> HTTPoison.get!([], hackney: [:insecure])
+    |> HTTPoison.get!()
     |> parse_body()
     |> pick_random_result()
     |> pick_random_media()

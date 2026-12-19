@@ -43,7 +43,7 @@ defmodule NicelyBotWeb do
         layouts: [html: NicelyBotWeb.Layouts]
 
       import Plug.Conn
-      import NicelyBotWeb.Gettext
+      use Gettext, backend: NicelyBotWeb.Gettext
 
       unquote(verified_routes())
     end
@@ -85,7 +85,7 @@ defmodule NicelyBotWeb do
       import Phoenix.HTML
       # Core UI components and translation
       import NicelyBotWeb.CoreComponents
-      import NicelyBotWeb.Gettext
+      use Gettext, backend: NicelyBotWeb.Gettext
 
       # Shortcut for generating JS commands
       alias Phoenix.LiveView.JS
